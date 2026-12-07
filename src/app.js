@@ -8,7 +8,7 @@ const app = express();
 app.set("trust proxy", 1); // Render sits behind a proxy
 app.use(helmet());
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: "400kb" })); // room for a profile photo
 
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,

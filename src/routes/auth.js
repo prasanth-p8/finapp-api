@@ -9,6 +9,11 @@ const User = require("../models/User");
 const auth = require("../middleware/auth");
 const httpError = require("../utils/httpError");
 const { deliverOtp } = require("../services/otp");
+const {
+  newAccountNumber,
+  newDebitCard,
+  ensureAccount,
+} = require("../utils/account");
 const asyncHandler = require("../utils/asyncHandler");
 
 const router = express.Router();
@@ -88,6 +93,8 @@ router.post(
       email,
       passwordHash: await bcrypt.hash(password, 10),
       upiId: await generateUpiId(name),
+      accountNumber: await newAccountNumber(),
+      debitCard: await newDebitCard(),
     });
 
     res.status(201).json({ token: signToken(user.id), user: user.toPublic() });
@@ -104,6 +111,7 @@ router.post(
       throw httpError(401, "Invalid phone or password");
     }
 
+    await ensureAccount(user);
     res.json({ token: signToken(user.id), user: user.toPublic() });
   }),
 );
@@ -114,6 +122,7 @@ router.get(
   asyncHandler(async (req, res) => {
     const user = await User.findById(req.userId);
     if (!user) throw httpError(404, "User not found");
+    await ensureAccount(user);
     res.json({ user: user.toPublic() });
   }),
 );

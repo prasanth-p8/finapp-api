@@ -8,6 +8,13 @@ const userSchema = new mongoose.Schema(
     email: { type: String, lowercase: true, trim: true, unique: true, sparse: true },
     passwordHash: { type: String, required: true },
     upiId: { type: String, required: true, unique: true },
+    avatar: { type: String, default: null }, // small square photo as a data URI
+    // Savings account + demo debit card; older accounts get these via ensureAccount
+    accountNumber: { type: String, unique: true, sparse: true },
+    debitCard: {
+      number: { type: String, unique: true, sparse: true },
+      expiry: { type: String }, // MM/YY
+    },
     pinHash: { type: String, default: null },
     pinAttempts: { type: Number, default: 0 },
     pinLockedUntil: { type: Date, default: null },
@@ -27,6 +34,7 @@ userSchema.methods.toPublic = function () {
     phone: this.phone,
     email: this.email ?? null,
     upiId: this.upiId,
+    accountNumber: this.accountNumber ?? null,
     balance: this.balance,
     hasPin: !!this.pinHash,
   };

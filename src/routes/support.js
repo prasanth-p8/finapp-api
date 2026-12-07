@@ -7,9 +7,9 @@ const router = express.Router();
 router.get("/", (req, res) => {
   res.json({
     contact: {
-      whatsapp: process.env.SUPPORT_WHATSAPP || "919000000000",
-      phone: process.env.SUPPORT_PHONE || "+91 90000 00000",
-      email: process.env.SUPPORT_EMAIL || "support@finapp.example",
+      whatsapp: process.env.SUPPORT_WHATSAPP || "918610972489",
+      phone: process.env.SUPPORT_PHONE || "+91 86109 72489",
+      email: process.env.SUPPORT_EMAIL || "support@finapp.com",
       address: process.env.SUPPORT_ADDRESS || "FinApp HQ, Chennai, Tamil Nadu, India",
     },
     dos: [
