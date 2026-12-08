@@ -9,6 +9,7 @@ const Transaction = require("../models/Transaction");
 const auth = require("../middleware/auth");
 const httpError = require("../utils/httpError");
 const asyncHandler = require("../utils/asyncHandler");
+const { photoUrls } = require("../utils/photos");
 
 const router = express.Router();
 router.use(auth);
@@ -107,6 +108,9 @@ router.post(
 
     const receiver = await User.findOne({ upiId: body.toUpi });
     if (!receiver) throw httpError(404, "Receiver UPI ID not found");
+    if (receiver.status === "deactivated") {
+      throw httpError(400, "This account is not active and cannot receive money");
+    }
     if (receiver.id === sender.id) {
       throw httpError(400, "You cannot send money to yourself");
     }
@@ -194,7 +198,12 @@ router.post(
   }),
 );
 
-function shape(t, userId) {
+// The other person in a transaction (from the viewer's side)
+const otherParty = (t, userId) =>
+  String(t.from) === String(userId) ? t.to : t.from;
+
+// photos: optional Map(userId -> photo link) from photoUrls()
+function shape(t, userId, photos) {
   const sent = String(t.from) === String(userId);
   return {
     txnId: t.txnId,
@@ -205,6 +214,7 @@ function shape(t, userId) {
     note: t.note,
     counterpartyName: sent ? t.toName : t.fromName,
     counterpartyUpi: sent ? t.toUpi : t.fromUpi,
+    counterpartyPhotoUrl: photos?.get(String(otherParty(t, userId))) ?? null,
     createdAt: t.createdAt,
   };
 }
@@ -251,12 +261,67 @@ router.get(
       Transaction.countDocuments(filter),
     ]);
 
+    const photos = await photoUrls(items.map((t) => otherParty(t, req.userId)));
+
     res.json({
       page,
       limit,
       total,
-      items: items.map((t) => shape(t, req.userId)),
+      items: items.map((t) => shape(t, req.userId, photos)),
     });
+  }),
+);
+
+// GET /transactions/recent-contacts
+// People you most recently paid or received money from (newest first),
+// with their current name and UPI ID. Deactivated accounts are left out
+// because they can't receive money. (Must stay above "/:txnId".)
+router.get(
+  "/recent-contacts",
+  asyncHandler(async (req, res) => {
+    const uid = new mongoose.Types.ObjectId(req.userId);
+
+    const recent = await Transaction.aggregate([
+      { $match: { $or: [{ from: uid }, { to: uid, status: "success" }] } },
+      { $sort: { createdAt: -1 } },
+      { $limit: 200 }, // only look at recent activity
+      {
+        $project: {
+          other: { $cond: [{ $eq: ["$from", uid] }, "$to", "$from"] },
+          createdAt: 1,
+        },
+      },
+      { $match: { other: { $ne: uid } } },
+      { $group: { _id: "$other", last: { $first: "$createdAt" } } },
+      { $sort: { last: -1 } },
+      { $limit: 10 },
+    ]);
+
+    const ids = recent.map((r) => r._id);
+    const [users, photos] = await Promise.all([
+      User.find({ _id: { $in: ids }, status: { $ne: "deactivated" } })
+        .select("name upiId")
+        .lean(),
+      photoUrls(ids),
+    ]);
+    const byId = new Map(users.map((u) => [String(u._id), u]));
+
+    const contacts = recent
+      .map((r) => {
+        const id = String(r._id);
+        const u = byId.get(id);
+        if (!u) return null;
+        return {
+          name: u.name,
+          upiId: u.upiId,
+          lastAt: r.last,
+          // Relative to the API; null shows the initial instead
+          photoUrl: photos.get(id) ?? null,
+        };
+      })
+      .filter(Boolean);
+
+    res.json({ contacts });
   }),
 );
 
@@ -271,7 +336,8 @@ router.get(
       (String(t.from) === uid ||
         (String(t.to) === uid && t.status === "success"));
     if (!involved) throw httpError(404, "Transaction not found");
-    res.json({ transaction: shape(t, req.userId) });
+    const photos = await photoUrls([otherParty(t, req.userId)]);
+    res.json({ transaction: shape(t, req.userId, photos) });
   }),
 );
 
