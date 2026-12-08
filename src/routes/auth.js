@@ -97,6 +97,17 @@ const recoveryLimiter = rateLimit({
   message: { message: "Too many attempts. Please try again later." },
 });
 
+// Password login: 10 failed tries per IP every 15 minutes. Successful
+// logins don't count, so people sharing a network aren't blocked.
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  skipSuccessfulRequests: true,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: "Too many login attempts. Please try again in 15 minutes." },
+});
+
 // Short-lived session token. The app keeps it in memory only; on the next
 // launch the user unlocks with their MPIN to get a fresh one.
 const signToken = (userId) =>
@@ -172,6 +183,7 @@ router.post(
 
 router.post(
   "/login",
+  loginLimiter,
   asyncHandler(async (req, res) => {
     const { phone, password } = loginSchema.parse(req.body);
 

@@ -54,8 +54,11 @@ confirmed by email OTP.
   resend per minute, and stored only as hashes.
 - Passwords, PINs, MPINs and OTPs are hashed with bcrypt.
 - Wrong MPINs: 5 in a row un-register all phones.
-- `helmet` security headers, rate limits on the MPIN, fingerprint, OTP and
-  recovery routes, request validation with `zod`, and a 400 KB body limit.
+- Rate limits per IP: password login allows 10 failed tries per 15 minutes
+  (successful logins don't count); MPIN, fingerprint, OTP and recovery routes
+  have their own stricter limits.
+- `helmet` security headers, request validation with `zod`, and a 400 KB
+  body limit.
 - Errors return `{ message, code }` (for example `WRONG_MPIN`,
   `ACCOUNT_DEACTIVATED`, `INVALID_OTP`) so the app can react to them.
 
@@ -81,7 +84,7 @@ confirmed by email OTP.
 | Method | Path | Purpose |
 |---|---|---|
 | POST | `/register` | Create an account |
-| POST | `/login` | Password login |
+| POST | `/login` `[limited]` | Password login |
 | GET | `/me` `[auth]` | Current user |
 | POST | `/set-pin` `[auth]` | Set the first UPI PIN |
 | POST | `/mpin` `[auth]` | Set an MPIN and register this phone |
